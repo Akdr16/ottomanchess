@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2b0a12">
+  <title>Osmanlı Satrancı</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Taşların gölge/ışık tanımları -->
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <radialGradient id="gw" cx="35%" cy="30%" r="80%">
+        <stop offset="0" stop-color="#ffffff"/>
+        <stop offset="0.45" stop-color="#f3e2b3"/>
+        <stop offset="1" stop-color="#a98450"/>
+      </radialGradient>
+      <radialGradient id="gb" cx="35%" cy="30%" r="80%">
+        <stop offset="0" stop-color="#d4566f"/>
+        <stop offset="0.45" stop-color="#7a1530"/>
+        <stop offset="1" stop-color="#25040d"/>
+      </radialGradient>
+      <linearGradient id="gAltin" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff2a8"/>
+        <stop offset="0.5" stop-color="#e0b030"/>
+        <stop offset="1" stop-color="#8a6410"/>
+      </linearGradient>
+      <radialGradient id="gTen" cx="35%" cy="30%" r="80%">
+        <stop offset="0" stop-color="#f9d9b0"/>
+        <stop offset="1" stop-color="#c58b5a"/>
+      </radialGradient>
+    </defs>
+  </svg>
+
+  <!-- ANA MENÜ -->
+  <div id="anaMenu" class="ana-menu">
+    <div class="menu-kutu">
+      <div class="menu-hilal">☪</div>
+      <h1 class="menu-baslik" data-i18n="ad">Osmanlı Satrancı</h1>
+      <p class="menu-alt" data-i18n="menuAlt">Bilgi ve strateji meydanı</p>
+
+      <div class="menu-secenekler">
+        <button id="menuYuzYuze" class="menu-dugme" data-i18n="menuYuzYuze">⚔ Yüz Yüze Oyna</button>
+        <button id="menuBot" class="menu-dugme" data-i18n="menuBot">🤖 Botla Oyna</button>
+        <button id="menuAyarlar" class="menu-dugme" data-i18n="menuAyarlar">⚙ Ayarlar</button>
+        <!-- Diğer seçenekler buraya eklenecek -->
+      </div>
+    </div>
+  </div>
+
+  <!-- AYARLAR EKRANI -->
+  <div id="ayarEkrani" class="ana-menu ekran-gizli">
+    <div class="menu-kutu">
+      <h1 class="menu-baslik" data-i18n="ayarBaslik">Ayarlar</h1>
+
+      <div class="ayar-grup">
+        <label class="ayar-etiket" for="sesKaydirici">
+          <span data-i18n="ayarSes">Ses Düzeyi</span>
+          <span id="sesDeger">70%</span>
+        </label>
+        <input type="range" id="sesKaydirici" min="0" max="100" step="1" value="70">
+      </div>
+
+      <div class="ayar-grup">
+        <div class="ayar-etiket" data-i18n="ayarDil">Dil</div>
+        <div class="dil-secenekleri">
+          <button class="dil-dugme" data-dil="tr">Türkçe</button>
+          <button class="dil-dugme" data-dil="en">English</button>
+          <button class="dil-dugme" data-dil="de">Deutsch</button>
+        </div>
+      </div>
+
+      <div class="menu-secenekler">
+        <button id="ayarGeri" class="menu-dugme" data-i18n="ayarGeri">← Geri</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTLA OYNA EKRANI -->
+  <div id="botEkrani" class="ana-menu ekran-gizli">
+    <div class="menu-kutu">
+      <h1 class="menu-baslik" data-i18n="botBaslik">Botla Oyna</h1>
+
+      <div class="ayar-grup">
+        <div class="ayar-etiket" data-i18n="botTaraf">Tarafını Seç</div>
+        <div class="taraf-secenekleri">
+          <button class="taraf-dugme aktif" data-taraf="w">
+            <span class="ikon">♔</span><span data-i18n="tarafBeyaz">Beyaz</span>
+          </button>
+          <button class="taraf-dugme" data-taraf="r">
+            <span class="ikon">🎲</span><span data-i18n="tarafRastgele">Rastgele</span>
+          </button>
+          <button class="taraf-dugme" data-taraf="b">
+            <span class="ikon">♚</span><span data-i18n="tarafSiyah">Siyah</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ayar-grup">
+        <div class="ayar-etiket">
+          <span data-i18n="botZorluk">Bot Zorluğu</span>
+          <span id="botSeviyeDeger">1200</span>
+        </div>
+        <input type="range" id="botSeviye" min="100" max="3200" step="100" value="1200">
+        <div id="botSeviyeAd" class="bot-seviye-ad"></div>
+        <div id="botBilgi" class="bot-bilgi"></div>
+      </div>
+
+      <div class="menu-secenekler">
+        <button id="botBaslat" class="menu-dugme" data-i18n="botBaslat">▶ Oyunu Başlat</button>
+        <button id="botGeri" class="menu-dugme" data-i18n="ayarGeri">← Geri</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OYUN EKRANI -->
+  <div id="oyunEkrani" class="ekran-gizli">
+    <h1 data-i18n="oyunBaslik">☪ Osmanlı Satrancı ☪</h1>
+
+    <div class="oyun">
+      <div class="cerceve">
+        <div class="kap">
+          <div class="bos"></div>
+          <div class="harf" id="harfUst"></div>
+          <div class="bos"></div>
+
+          <div class="rakam" id="rakamSol"></div>
+          <div id="tahta"></div>
+          <div class="rakam" id="rakamSag"></div>
+
+          <div class="bos"></div>
+          <div class="harf" id="harfAlt"></div>
+          <div class="bos"></div>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div id="durum"></div>
+
+        <h3 data-i18n="panelTaslar">Taşlar</h3>
+        <div id="rehber"></div>
+
+        <h3 data-i18n="panelEsirler">Esirler</h3>
+        <div class="esir-satir"><span data-i18n="esirOsm">Beyazın esirleri:</span> <span id="esirOsmanli"></span></div>
+        <div class="esir-satir"><span data-i18n="esirRak">Siyahın esirleri:</span> <span id="esirRakip"></span></div>
+
+        <h3 data-i18n="panelDefter">Divan Defteri</h3>
+        <ol id="gecmis"></ol>
+
+        <!-- Ok çizme araçları (dokunmatik ekranlar için) -->
+        <div class="ok-arac">
+          <button id="okModuDugme" class="ok-dugme" data-i18n="okModu">✏ Ok Çiz</button>
+          <div id="okRenkler" class="ok-renkler ekran-gizli">
+            <button class="ok-renk aktif" data-renk="yesil" style="background:#3f9b3a"></button>
+            <button class="ok-renk" data-renk="kirmizi" style="background:#d63b3b"></button>
+            <button class="ok-renk" data-renk="mavi" style="background:#3a7bd5"></button>
+            <button class="ok-renk" data-renk="sari" style="background:#e6a817"></button>
+            <button id="okTemizle" class="ok-temizle" data-i18n="okTemizle">🗑 Temizle</button>
+          </div>
+        </div>
+
+        <div class="butonlar">
+          <button id="yeniOyun" data-i18n="yeniOyun">Yeni Oyun</button>
+          <button id="anaMenuDugme" data-i18n="anaMenu">Ana Menü</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Soru penceresi (script'lerden ÖNCE olmalı) -->
+  <div id="soruKaplama" class="kaplama gizli">
+    <div class="soru-kutu">
+      <div id="soruBaslik" class="soru-baslik"></div>
+      <div id="soruZorluk" class="soru-zorluk"></div>
+      <p id="soruMetin" class="soru-metin"></p>
+      <div id="soruSiklar" class="soru-siklar"></div>
+      <div id="soruNot" class="soru-not"></div>
+    </div>
+  </div>
+
+  <!-- Piyon terfi penceresi -->
+  <div id="terfiKaplama" class="kaplama gizli">
+    <div class="soru-kutu">
+      <div id="terfiBaslik" class="soru-baslik"></div>
+      <div id="terfiSecenekler" class="terfi-secenekler"></div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="sorular.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
