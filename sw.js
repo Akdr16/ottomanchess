@@ -1,11 +1,10 @@
-const SURUM = 'osmanli-satranci-v1';
+const SURUM = 'osmanli-satranci-v4';
 
 const DOSYALAR = [
-  './', './index.html', './style.css', './game.js', './sorular.js',
-  './manifest.json', './icon-192.png', './icon-512.png'
+  './', './index.html', './style.css', './game.js', './online.js', './sorular.js',
+  './manifest.json', './icon-192.png', './icon-512.png', './gorsel.js', './saat.js'
 ];
 
-// Bot motoru ve satranç kütüphanesi (bir kere indirilir, sonra çevrimdışı da çalışır)
 const DIS_KAYNAKLAR = [
   'https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js'
@@ -16,7 +15,6 @@ self.addEventListener('install', e => {
     caches.open(SURUM)
       .then(async c => {
         await c.addAll(DOSYALAR);
-        // Dış kaynaklardan biri indirilemezse kurulum bozulmasın
         await Promise.all(DIS_KAYNAKLAR.map(u => c.add(u).catch(() => {})));
       })
       .then(() => self.skipWaiting())
@@ -31,9 +29,14 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Önce internetten dener (hep güncel sürüm), internet yoksa kayıtlı kopyayı verir
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  const izinli = url.origin === self.location.origin
+    || url.hostname === 'cdnjs.cloudflare.com'
+    || url.hostname === 'www.gstatic.com';
+  if (!izinli) return;   // Firestore/Auth istekleri service worker'a takılmasın
+
   e.respondWith(
     fetch(e.request)
       .then(r => {

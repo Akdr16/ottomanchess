@@ -532,7 +532,7 @@ function ciz() {
   const son = [...gecmis].reverse().find(h => !h.pas);
 
   // Sıra kimdeyse tahta o oyuncuya dönük olur
-  const ters = oyunModu === 'bot' ? oyuncuRenk === 'b' : oyun.turn() === 'b';
+  const ters = oyunModu !== 'yuzyuze' ? oyuncuRenk === 'b' : oyun.turn() === 'b';
   etiketleriYaz(ters);
   tahtaTers = ters;
 
@@ -583,13 +583,15 @@ function ciz() {
 
   okCiz();
   panelGuncelle(gecmis);
+  if (typeof bitisPerdesiKontrol === 'function') bitisPerdesiKontrol();
+  if (typeof saatCiz === 'function') saatCiz();
 }
 
 function tikla(ad) {
   if (okModu) return;   // ok çizme modunda taş oynatılmaz
   oklariTemizle();
   if (kilit || ozelBitis || oyun.game_over()) return;
-  if (oyunModu === 'bot' && (botDusunuyor || oyun.turn() !== oyuncuRenk)) return;
+  if (oyunModu !== 'yuzyuze' && (botDusunuyor || oyun.turn() !== oyuncuRenk)) return;
 
   // Seçili taş varsa ve tıklanan kare geçerli hedefse hamleyi yap
   const hamle = hamleler.find(h => h.to === ad);
@@ -618,7 +620,7 @@ function panelGuncelle(gecmis) {
     mesaj = ozelBitis;
   } else if (oyun.in_checkmate()) {
     const kazanan = oyun.turn() === 'w' ? 'b' : 'w';
-    mesaj = (oyunModu === 'bot' && kazanan === oyuncuRenk)
+    mesaj = (oyunModu !== 'yuzyuze' && kazanan === oyuncuRenk)
       ? cevir('sahMatSen')
       : cevir('sahMat', adi(kazanan));
   } else if (oyun.in_stalemate()) {
@@ -1331,6 +1333,7 @@ function soruSec(tip) {
 // Soruyu gösterir, doğru bilinirse true, bilinemezse false döner
 function soruSor(hamle) {
   return new Promise(coz => {
+    soruBekleyen = coz;
     const soru = soruSec(hamle.captured);
     if (!soru) { coz(true); return; }   // soru yoksa taş serbestçe yenir
 
@@ -1372,6 +1375,7 @@ function soruSor(hamle) {
       secenekler.forEach((s, j) => { if (s.dogru) butonlar[j].classList.add('dogru'); });
       if (!secenekler[i].dogru) b.classList.add('yanlis');
       sesCal(secenekler[i].dogru ? 'dogru' : 'yanlis');
+      soruBekleyen = null;
       setTimeout(() => {
         soruKaplamaEl.classList.add('gizli');
         coz(secenekler[i].dogru);
@@ -1482,40 +1486,59 @@ async function hamleYap(hamle, bot) {
   botKontrol();   // sıra bota geçtiyse bot oynar
 }
 
-async function hamleYapIc(hamle, bot) {
+async function hamleYapIc(hamle, bot, uzak) {
+  if (ozelBitis) return;   // süre dolmuş ya da oyun bitmiş
+  const sessiz = !!(uzak && uzak.sessiz);
   kilit = true;
   try {
-    // Taş yenecekse önce soru (botta soru penceresi yok, seviyeye göre bilir)
+    // Taş yenecekse önce soru (botta ve rakibin hamlesinde soru penceresi yok)
     if (hamle.captured) {
       let dogru;
-      if (bot) {
+      if (uzak) {
+        dogru = uzak.ok;
+        if (!sessiz) {
+          toast(uzak.mesaj);
+          await bekle(900);
+        }
+      } else if (bot) {
         dogru = botDogruBilir(hamle.captured);
         toast(cevir(dogru ? 'botBildi' : 'botBilemedi'));
         await bekle(900);
       } else {
         dogru = await soruSor(hamle);
       }
+      if (ozelBitis) return;   // soru sırasında süre dolduysa
       if (!dogru) {
-        await yanlisCevap(hamle, bot);
+        await yanlisCevap(hamle, bot, uzak);
         return;
       }
     }
-    await hamleyiUygula(hamle, bot);
+    await hamleyiUygula(hamle, bot, uzak);
   } catch (e) {
     console.error(e);
     ciz();
   } finally {
     kilit = false;
+    saatDevam();   // animasyonlar bitti, sırası gelenin saati işlesin
+    if (oyunModu === 'online' && !uzak) OnlineSatranc.bitisKontrol();
   }
 }
 
-async function hamleyiUygula(hamle, bot) {
+async function hamleyiUygula(hamle, bot, uzak) {
+  const sessiz = !!(uzak && uzak.sessiz);
   let terfi;
   if (hamle.flags.includes('p')) {
-    terfi = bot ? (hamle.promotion || 'q') : await terfiSec(hamle.color);
+    terfi = uzak ? uzak.terfi : (bot ? (hamle.promotion || 'q') : await terfiSec(hamle.color));
   }
+  if (ozelBitis) return;   // terfi seçilirken süre dolmuş olabilir
 
   const sonuc = oyun.move({ from: hamle.from, to: hamle.to, promotion: terfi });
+  saatHamle(sonuc.color);   // süre durur, artış eklenir
+  if (oyunModu === 'online' && !uzak) {
+    OnlineSatranc.gonder({
+      from: sonuc.from, to: sonuc.to, promotion: sonuc.promotion || '', ok: true, saat: saatAnlik()
+    });
+  }
   kayit.push({
     from: sonuc.from, to: sonuc.to, san: sonuc.san,
     color: sonuc.color, captured: sonuc.captured
@@ -1527,7 +1550,7 @@ async function hamleyiUygula(hamle, bot) {
   hamleler = [];
 
   // Taş yenildiyse o taşa özgü animasyon
-  if (sonuc.captured) {
+  if (sonuc.captured && !sessiz) {
     try {
       await yemeAnimasyonu(sonuc);
     } catch (e) {
@@ -1535,16 +1558,26 @@ async function hamleyiUygula(hamle, bot) {
     }
   }
 
-  if (oyun.in_checkmate()) sesCal('mat');
-  else if (oyun.in_check()) sesCal('sah');
-  else if (!sonuc.captured) sesCal('hamle');
+  if (!sessiz) {
+    if (oyun.in_checkmate()) sesCal('mat');
+    else if (oyun.in_check()) sesCal('sah');
+    else if (!sonuc.captured) sesCal('hamle');
+  }
 
   ciz();
+  if (sonuc.promotion && !sessiz) {
+    try { await terfiAnimasyonu(sonuc); } catch (e) { console.error(e); }
+  }
 }
 
-async function yanlisCevap(hamle, bot) {
+async function yanlisCevap(hamle, bot, uzak) {
+  const sessiz = !!(uzak && uzak.sessiz);
+  saatPas(oyun.turn());   // süre durur, sıra geçecekse artış eklenir
+  if (oyunModu === 'online' && !uzak) {
+    OnlineSatranc.gonder({ from: hamle.from, to: hamle.to, promotion: '', ok: false, saat: saatAnlik() });
+  }
   tahtaEl.querySelectorAll('.hedef, .secili').forEach(e => e.classList.remove('hedef', 'yem', 'secili'));
-  await kalkanAnimasyonu(hamle);
+  if (!sessiz) await kalkanAnimasyonu(hamle);
 
   const renk = oyun.turn();
   secili = null;
@@ -1557,7 +1590,7 @@ async function yanlisCevap(hamle, bot) {
     if (hamle.piece === 'k') {
       sahHata++;
       if (sahHata < SAH_HAKKI) {
-      bildirim = bot ? '' : cevir('ikinciSans', SAH_HAKKI - sahHata);
+        bildirim = bot ? '' : cevir('ikinciSans', SAH_HAKKI - sahHata);
         ciz();
         return;
       }
@@ -1572,6 +1605,7 @@ async function yanlisCevap(hamle, bot) {
       // Şahı kurtaracak hiçbir hamle kalmadı
       const kazanan = renk === 'w' ? 'b' : 'w';
       ozelBitis = soruMatMesaji(renk, kazanan);
+      ozelBilgi = { kaybeden: renk, tur: 'mat' };
       sesCal('mat');
     } else {
       bildirim = bot ? '' : cevir('kilitlendi', hamle.san);
@@ -1807,13 +1841,15 @@ const terfiSecenekEl = document.getElementById('terfiSecenekler');
 
 function terfiSec(renk) {
   return new Promise(coz => {
-    terfiBaslikEl.textContent = cevir('terfiBaslik');
+    terfiBekleyen = coz;
+    terfiBaslikEl.textContent = cevir('terfiBaslik')
     terfiSecenekEl.innerHTML = '';
     ['q', 'r', 'b', 'n'].forEach(tip => {
       const b = document.createElement('button');
       b.className = 'terfi-dugme';
       b.innerHTML = `<span class="tas ${renk}">${tasSvg(tip)}</span><span>${ISIM[tip].split(' ')[0]}</span>`;
       b.addEventListener('click', () => {
+        terfiBekleyen = null;
         terfiKaplamaEl.classList.add('gizli');
         coz(tip);
       });
@@ -1831,6 +1867,9 @@ const SF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stock
 function adi(renk) {
   if (oyunModu === 'bot') {
     return renk === oyuncuRenk ? cevir('sen') : cevir('botAd', botSeviye);
+  }
+  if (oyunModu === 'online') {
+    return renk === oyuncuRenk ? cevir('sen') : OnlineSatranc.rakipAd;
   }
   return TARAF[renk];
 }
@@ -2188,6 +2227,8 @@ function yeniOyunKur() {
   yasak.clear();
   bildirim = '';
   ozelBitis = null;
+  gorselSifirla();
+  saatKur();
   Object.keys(kullanilan).forEach(t => { kullanilan[t] = []; });
   secili = null;
   hamleler = [];
@@ -2212,7 +2253,9 @@ const botBilgiEl = document.getElementById('botBilgi');
 let botTarafSecim = 'w';   // 'w' beyaz, 'b' siyah, 'r' rastgele
 
 function ekranGoster(hangisi) {
-  [anaMenuEl, ayarEkraniEl, botEkraniEl, oyunEkraniEl].forEach(e => e.classList.add('ekran-gizli'));
+  [anaMenuEl, ayarEkraniEl, botEkraniEl, oyunEkraniEl, document.getElementById('cevrimiciEkrani')]
+    .filter(Boolean)
+    .forEach(e => e.classList.add('ekran-gizli'));
   hangisi.classList.remove('ekran-gizli');
 }
 
@@ -2255,11 +2298,15 @@ function botOyunuBaslat() {
 
 document.getElementById('yeniOyun').addEventListener('click', () => {
   if (kilit) return;
+  if (oyunModu === 'online') { OnlineSatranc.teslim(); return; }
   if (oyunModu === 'bot') botOyunuBaslat();
   else yeniOyunKur();
 });
 
-document.getElementById('menuYuzYuze').addEventListener('click', oyunuBaslat);
+document.getElementById('menuYuzYuze').addEventListener('click', async () => {
+  const s = await sureSec();
+  if (s) { saatSecim = s; oyunuBaslat(); }
+});
 
 document.getElementById('menuBot').addEventListener('click', () => {
   botEkranYaz();
@@ -2267,7 +2314,10 @@ document.getElementById('menuBot').addEventListener('click', () => {
 });
 
 document.getElementById('botGeri').addEventListener('click', () => ekranGoster(anaMenuEl));
-document.getElementById('botBaslat').addEventListener('click', botOyunuBaslat);
+document.getElementById('botBaslat').addEventListener('click', async () => {
+  const s = await sureSec();
+  if (s) { saatSecim = s; botOyunuBaslat(); }
+});
 botSeviyeEl.addEventListener('input', botEkranYaz);
 
 document.querySelectorAll('.taraf-dugme').forEach(b => {
@@ -2290,12 +2340,19 @@ document.getElementById('menuAyarlar').addEventListener('click', () => {
 
 document.getElementById('ayarGeri').addEventListener('click', () => ekranGoster(anaMenuEl));
 
-document.getElementById('anaMenuDugme').addEventListener('click', () => {
+document.getElementById('anaMenuDugme').addEventListener('click', async () => {
   if (kilit) return;
-  if (confirm(cevir('menuOnay'))) {
-    botIptal();
-    ekranGoster(anaMenuEl);
-  }
+  const online = oyunModu === 'online';
+  const bitmis = !!ozelBitis || oyun.game_over();
+  const onay = bitmis || await onayKutusu(
+    online
+      ? 'Ana menüye dönmek istiyor musun? Oyun devam eder; Çevrimiçi menüsünden geri dönebilirsin.'
+      : cevir('menuOnay'));
+  if (!onay) return;
+  perdeKapat(true);
+  botIptal();
+  if (online) OnlineSatranc.ayril();
+  ekranGoster(anaMenuEl);
 });
 
 // Ses kaydırıcısı: kaydırırken ayarlanır, bırakınca örnek ses çalar
