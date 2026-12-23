@@ -1,4 +1,4 @@
-const SURUM = 'osmanli-satranci-v4';
+const SURUM = 'osmanli-satranci-v5';
 
 const DOSYALAR = [
   './', './index.html', './style.css', './game.js', './online.js', './sorular.js',

@@ -1,25 +1,44 @@
 // =====================================================================
 //  ÇEVRİMİÇİ MOD — Firebase Auth + Firestore (ücretsiz Spark planı)
+//  Arkadaşla oyun, hızlı eşleşme ve puan (Elo) sistemi
 // =====================================================================
 const OnlineSatranc = (() => {
   const AYAR = {
-  apiKey: "AIzaSyCntH34fTPqMNzjgXw8ObpxRtIO7zqICyo",
-  authDomain: "ottomanchess.firebaseapp.com",
-  projectId: "ottomanchess",
-  storageBucket: "ottomanchess.firebasestorage.app",
-  messagingSenderId: "353796451738",
-  appId: "1:353796451738:web:79ebdd9ca22a2cc7995e23"
+    apiKey: "AIzaSyCntH34fTPqMNzjgXw8ObpxRtIO7zqICyo",
+    authDomain: "ottomanchess.firebaseapp.com",
+    projectId: "ottomanchess",
+    storageBucket: "ottomanchess.firebasestorage.app",
+    messagingSenderId: "353796451738",
+    appId: "1:353796451738:web:79ebdd9ca22a2cc7995e23"
   };
 
+
+  const ILK_PUAN = 800;              // Firestore kurallarındaki 800 ile aynı olmalı
+  const ILK_HAMLE_SN = 60;           // bu sürede ilk hamle yapılmazsa oyun iptal
+  const BEKLEME_ESKI_MS = 75000;     // sıradaki birinin kaydı bu kadar eskiyse yok sayılır
+  const KAT_AD = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
+  const KATLAR = ['bullet', 'blitz', 'rapid'];
+  const ilkPuanlar = () => ({ bullet: ILK_PUAN, blitz: ILK_PUAN, rapid: ILK_PUAN });
+  const ilkSayilar = () => ({ bullet: 0, blitz: 0, rapid: 0 });
+  function kategori(s) {
+    const k = s.t + 40 * s.a;
+    return k < 180 ? 'bullet' : (k < 600 ? 'blitz' : 'rapid');
+  }
+
   const T = {
-    menu: '🌐 Çevrimiçi Oyna',
     baslik: 'Çevrimiçi',
+    menu: '🌐 Çevrimiçi Oyna',
     kurulmamis: 'Çevrimiçi mod için Firebase ayarı eksik (online.js).',
     giris: 'Giriş', kayit: 'Kayıt',
     adYer: 'Kullanıcı adı (3-16 harf, rakam, _)',
     epostaYer: 'E-posta', sifreYer: 'Şifre (en az 6 karakter)',
     girisYap: 'Giriş Yap', kayitOl: 'Hesap Oluştur', unuttum: 'Şifremi unuttum',
     cikis: 'Çıkış', geri: '← Geri',
+    puanBaslik: 'Puanların',
+    hizliBaslik: '⚡ Hızlı Eşleşme',
+    rakipBul: '⚡ Rakip Bul',
+    araniyor: (k, s) => `🔍 Rakip aranıyor… ${k} · ${s}`,
+    devamVar: 'Devam eden bir oyunun var; önce onu bitir.',
     oyunlarBaslik: 'Oyunlar', isteklerBaslik: 'Arkadaşlık İstekleri', arkBaslik: 'Arkadaşlar',
     oyunYok: 'Bekleyen ya da süren oyun yok.',
     istekYok: 'Bekleyen istek yok.',
@@ -44,27 +63,32 @@ const OnlineSatranc = (() => {
     baglantiHata: 'Bağlantı hatası: hamle gönderilemedi.',
     teslimDugme: '🏳 Teslim Ol',
     teslimOnay: 'Teslim olmak istiyor musun?',
-    cikOnay: 'Ana menüye dönmek istiyor musun? Oyun devam eder; Çevrimiçi menüsünden geri dönebilirsin.',
     teslimOldun: 'Teslim oldun. Oyun bitti.',
-    oyunVar: ad => `${ad} ile oyun sürüyor`,
+    iptalMesaj: 'İlk hamle zamanında yapılmadı, oyun iptal edildi (puan değişmedi).',
+    oyunVar: (ad, s, p) => `${ad} ile oyun sürüyor · ${s}${p ? ' ⚡' : ''}`,
     yanitBekleniyor: ad => `${ad} yanıt vermeyi bekliyor…`,
-    davet: ad => `${ad} seni oyuna çağırıyor`,
+    davet: (ad, s) => `${ad} seni oyuna çağırıyor · ${s}`,
     davetToast: ad => `${ad} seni oyuna çağırıyor!`,
     istekDurum: ad => `${ad} (istek gönderildi)`,
     renkToast: (renk, ad) => `${ad} ile oynuyorsun — sen ${renk} tarafısın`,
     rakipBildi: ad => `${ad} soruyu bildi`,
     rakipBilemedi: ad => `${ad} soruyu bilemedi`,
-    rakipTeslim: ad => `${ad} teslim oldu. Kazandın!`
+    rakipTeslim: ad => `${ad} teslim oldu. Kazandın!`,
+    puanDegisim: (k, e, y) => `${k} puanın: ${e} → ${y} (${y - e >= 0 ? '+' : ''}${y - e})`
   };
 
   let auth = null, db = null, ben = null, kayitSuruyor = false, mod = 'giris';
   let arkadasliklar = [], oyunlar = [], lobiSil = [], oyunIlkYukleme = true;
   let bekledigimOyun = null;
-  // oyun içi durum
-  let id = null, rakipAd = '', bitti = false, sayac = 0, ilk = true;
-  let kuyruk = Promise.resolve(), oyunSil = [];
+  // hızlı eşleşme
+  let aranan = null, sirada = null, eslesmeSil = [], kalp = null, deneniyor = false;
+  const puanIsleniyor = new Set();
+  // oyun içi
+  let id = null, rakipAd = '', bitti = false, puanli = false, sayac = 0, ilk = true;
+  let kuyruk = Promise.resolve(), oyunSil = [], bekci = null;
 
   const $ = x => document.getElementById(x);
+  const sunucuZamani = () => firebase.firestore.FieldValue.serverTimestamp();
   function el(tag, sinif, metin) {
     const x = document.createElement(tag);
     if (sinif) x.className = sinif;
@@ -85,6 +109,13 @@ const OnlineSatranc = (() => {
     if (k === 'auth/invalid-email') return T.gecersizEposta;
     if (k === 'permission-denied') return T.izin;
     return (err && err.message) || String(err);
+  }
+
+  // Biten oyunun sonucunu yazan alanlar. Puanlı oyunda 'aktif' listesi, puan uygulanana kadar kalır
+  function sonucYaz(sonuc, neden) {
+    const v = { durum: 'bitti', sonuc, neden };
+    if (!puanli || sonuc === 'i') v.aktif = [];
+    return v;
   }
 
   // ---------- FIREBASE ----------
@@ -118,6 +149,8 @@ const OnlineSatranc = (() => {
       </div>
       <div id="cvLobi" class="ekran-gizli">
         <div class="cv-ust"><b id="cvKullanici"></b><button id="cvCikis">${T.cikis}</button></div>
+        <div id="cvPuanlar" class="cv-puanlar"></div>
+        <h3>${T.hizliBaslik}</h3><div id="cvEslesme"></div>
         <h3>${T.oyunlarBaslik}</h3><div id="cvOyunlar"></div>
         <h3>${T.isteklerBaslik}</h3><div id="cvIstekler"></div>
         <h3>${T.arkBaslik}</h3><div id="cvArkadaslar"></div>
@@ -163,12 +196,20 @@ const OnlineSatranc = (() => {
   async function girisDegisti(user) {
     if (kayitSuruyor) return;
     lobiKapat();
+    eslesmeIptal(false);
     ben = null;
     if (user) {
       try {
-        const s = await db.collection('kullanicilar').doc(user.uid).get();
+        const ref = db.collection('kullanicilar').doc(user.uid);
+        const s = await ref.get();
         if (s.exists) {
-          ben = { uid: user.uid, ad: s.data().ad };
+          const v = s.data();
+          if (!v.puan) {   // puan sisteminden önce açılmış hesap
+            await ref.update({ puan: ilkPuanlar(), sayi: ilkSayilar() });
+            v.puan = ilkPuanlar();
+            v.sayi = ilkSayilar();
+          }
+          ben = { uid: user.uid, ad: v.ad, puan: v.puan, sayi: v.sayi || ilkSayilar() };
           lobiAc();
         } else {
           await auth.signOut();
@@ -198,7 +239,9 @@ const OnlineSatranc = (() => {
         kul = (await auth.createUserWithEmailAndPassword(eposta, sifre)).user;
         const b = db.batch();
         b.set(db.collection('kullaniciAdlari').doc(kucuk), { uid: kul.uid });
-        b.set(db.collection('kullanicilar').doc(kul.uid), { ad, adKucuk: kucuk });
+        b.set(db.collection('kullanicilar').doc(kul.uid), {
+          ad, adKucuk: kucuk, puan: ilkPuanlar(), sayi: ilkSayilar()
+        });
         await b.commit();
       } catch (err) {
         if (kul) await kul.delete().catch(() => {});
@@ -243,8 +286,16 @@ const OnlineSatranc = (() => {
         oyunIlkYukleme = false;
         oyunlar = s.docs.map(d => ({ id: d.id, ...d.data() }));
         lobiCiz();
+
+        // Meydan okuyup beklediğim oyun kabul edildiyse başlat
         const o = oyunlar.find(x => x.id === bekledigimOyun && x.durum === 'oynaniyor');
         if (o && !id) { bekledigimOyun = null; baslat(o.id, o); }
+
+        // Bitmiş puanlı oyunların puanı henüz uygulanmadıysa uygula (çevrimdışıyken biten oyunlar dahil)
+        oyunlar
+          .filter(x => x.durum === 'bitti' && x.puanli && ['w', 'b', 'd'].includes(x.sonuc)
+            && !(x.puanUygulandi || []).includes(ben.uid))
+          .forEach(x => puanUygula(x.id));
       }, err => mesaj(hataMetni(err)))
     );
   }
@@ -263,23 +314,43 @@ const OnlineSatranc = (() => {
 
   function lobiCiz() {
     if (!ben) return;
+    const puanEl = $('cvPuanlar'), esEl = $('cvEslesme');
     const oyEl = $('cvOyunlar'), istEl = $('cvIstekler'), arkEl = $('cvArkadaslar');
-    [oyEl, istEl, arkEl].forEach(x => { x.textContent = ''; });
+    [puanEl, esEl, oyEl, istEl, arkEl].forEach(x => { x.textContent = ''; });
 
-    oyunlar.forEach(o => {
+    KATLAR.forEach(k => {
+      const kutu = el('div', 'cv-puan');
+      kutu.append(el('b', '', String(ben.puan[k])), el('span', '', KAT_AD[k]));
+      puanEl.appendChild(kutu);
+    });
+
+    if (aranan) {
+      const satir = el('div', 'cv-satir');
+      satir.append(
+        el('span', 'cv-bekle', T.araniyor(KAT_AD[aranan.kat], sureEtiket(aranan.sure))),
+        dugme(T.iptal, () => eslesmeIptal())
+      );
+      esEl.appendChild(satir);
+    } else {
+      esEl.appendChild(dugme(T.rakipBul, hizliEslesme, 'cv-buyuk'));
+    }
+
+    const gorunen = oyunlar.filter(o => o.durum !== 'bitti');
+    gorunen.forEach(o => {
       const ad = rakipAdiOyun(o);
+      const sure = sureEtiket(o.sure || { t: 0, a: 0 });
       const satir = el('div', 'cv-satir');
       if (o.durum === 'oynaniyor') {
-        satir.append(el('span', '', T.oyunVar(ad)), dugme(T.devam, () => baslat(o.id, o)));
+        satir.append(el('span', '', T.oyunVar(ad, sure, o.puanli)), dugme(T.devam, () => baslat(o.id, o)));
       } else if (o.kurucu === ben.uid) {
         satir.append(el('span', '', T.yanitBekleniyor(ad)), dugme(T.iptal, () => oyunSilDoc(o.id)));
       } else {
-        satir.append(el('span', '', T.davet(ad) + ' · ' + sureEtiket(o.sure || { t: 0, a: 0 })),
+        satir.append(el('span', '', T.davet(ad, sure)),
           dugme(T.kabul, () => davetKabul(o)), dugme(T.red, () => oyunSilDoc(o.id)));
       }
       oyEl.appendChild(satir);
     });
-    if (!oyunlar.length) oyEl.appendChild(el('div', 'cv-bos', T.oyunYok));
+    if (!gorunen.length) oyEl.appendChild(el('div', 'cv-bos', T.oyunYok));
 
     let istekSay = 0, arkSay = 0;
     arkadasliklar.forEach(a => {
@@ -332,6 +403,7 @@ const OnlineSatranc = (() => {
   const arkSil = aid => db.collection('arkadaslik').doc(aid).delete().catch(err => mesaj(hataMetni(err)));
   const oyunSilDoc = oid => db.collection('oyunlar').doc(oid).delete().catch(err => mesaj(hataMetni(err)));
 
+  // Arkadaşa meydan okuma (puansız)
   async function meydanOku(uid, ad) {
     const s = await sureSec();
     if (!s) return;
@@ -346,6 +418,7 @@ const OnlineSatranc = (() => {
         siyah: benBeyaz ? uid : ben.uid,
         adlar: { [ben.uid]: ben.ad, [uid]: ad },
         sure: { t: s.t, a: s.a },
+        puanli: false,
         durum: 'bekliyor',
         sonuc: null,
         neden: null
@@ -361,13 +434,189 @@ const OnlineSatranc = (() => {
     } catch (err) { mesaj(hataMetni(err)); }
   }
 
+  // ---------- HIZLI EŞLEŞME ----------
+  async function hizliEslesme() {
+    mesaj('');
+    if (oyunlar.some(o => o.durum === 'oynaniyor')) return mesaj(T.devamVar);
+    const s = await sureSec({ sinirsizYok: true });
+    if (s) eslesmeBaslat(s);
+  }
+
+  function eslesmeIptal(yenile = true) {
+    eslesmeSil.forEach(f => f());
+    eslesmeSil = [];
+    clearInterval(kalp);
+    kalp = null;
+    if (sirada) { sirada.delete().catch(() => {}); sirada = null; }
+    aranan = null;
+    deneniyor = false;
+    if (yenile) lobiCiz();
+  }
+
+  async function eslesmeBaslat(sure) {
+    if (aranan) return;
+    const kat = kategori(sure);
+    const anahtar = sure.t + '_' + sure.a;
+    aranan = { kat, sure };
+    lobiCiz();
+    try {
+      // güncel puanım
+      const taze = (await db.collection('kullanicilar').doc(ben.uid).get()).data();
+      ben.puan = taze.puan;
+      ben.sayi = taze.sayi || ilkSayilar();
+      const benPuan = ben.puan[kat];
+      lobiCiz();
+
+      // eski kalıntı kaydım varsa sil
+      await db.collection('bekleyen').doc(ben.uid).delete().catch(() => {});
+
+      // 1) sırada bekleyen biri var mı? En yakın puanlıyı dene
+      const sorgu = db.collection('bekleyen')
+        .where('anahtar', '==', anahtar).where('eslesti', '==', null);
+      const adaylar = (await sorgu.get()).docs.map(d => d.data())
+        .filter(x => x.uid !== ben.uid && Date.now() - x.ts < BEKLEME_ESKI_MS)
+        .sort((a, b) => Math.abs(a.puan - benPuan) - Math.abs(b.puan - benPuan));
+      for (const a of adaylar) {
+        if (!aranan) return;   // bu arada iptal edildi
+        if (await eslesDene(a, sure, kat, benPuan)) return;
+      }
+      if (!aranan) return;
+
+      // 2) yoksa sıraya gir
+      const ref = db.collection('bekleyen').doc(ben.uid);
+      await ref.set({
+        uid: ben.uid, ad: ben.ad, puan: benPuan, anahtar, kat,
+        sure: { t: sure.t, a: sure.a }, ts: Date.now(), eslesti: null
+      });
+      sirada = ref;
+      kalp = setInterval(() => ref.update({ ts: Date.now() }).catch(() => {}), 25000);
+
+      // Biri beni seçtiyse oyuna gir
+      eslesmeSil.push(ref.onSnapshot(async s => {
+        const d = s.data();
+        if (!d || !d.eslesti || id) return;
+        const oid = d.eslesti;
+        eslesmeIptal(false);
+        try {
+          const g = await db.collection('oyunlar').doc(oid).get();
+          if (g.exists) baslat(oid, g.data());
+        } catch (err) { mesaj(hataMetni(err)); }
+        lobiCiz();
+      }));
+
+      // Aynı anda sıraya giren biri olursa (yarış durumu) uid'si küçük olan eşleştirir
+      eslesmeSil.push(sorgu.onSnapshot(async s => {
+        if (deneniyor || !aranan || id) return;
+        const diger = s.docs.map(d => d.data())
+          .filter(x => x.uid > ben.uid && Date.now() - x.ts < BEKLEME_ESKI_MS)
+          .sort((a, b) => Math.abs(a.puan - benPuan) - Math.abs(b.puan - benPuan))[0];
+        if (!diger) return;
+        deneniyor = true;
+        try { await eslesDene(diger, sure, kat, benPuan); } catch (err) { console.error(err); }
+        deneniyor = false;
+      }));
+    } catch (err) {
+      eslesmeIptal();
+      mesaj(hataMetni(err));
+    }
+  }
+
+  // Bekleyen rakibi tek işlemde "kapar" ve oyunu kurar. Başarılıysa true döner
+  async function eslesDene(a, sure, kat, benPuan) {
+    if (id) return false;
+    const gref = db.collection('oyunlar').doc();
+    const bref = db.collection('bekleyen').doc(a.uid);
+    const uref = db.collection('kullanicilar').doc(a.uid);
+    let veri = null;
+    try {
+      await db.runTransaction(async tx => {
+        const b = await tx.get(bref);
+        if (!b.exists || b.data().eslesti) throw new Error('dolu');
+        const u = await tx.get(uref);
+        const rakipPuan = u.data().puan[kat];
+        const benBeyaz = Math.random() < 0.5;
+        veri = {
+          oyuncular: [ben.uid, a.uid],
+          aktif: [ben.uid, a.uid],
+          kurucu: ben.uid,
+          beyaz: benBeyaz ? ben.uid : a.uid,
+          siyah: benBeyaz ? a.uid : ben.uid,
+          adlar: { [ben.uid]: ben.ad, [a.uid]: a.ad },
+          sure: { t: sure.t, a: sure.a },
+          puanli: true,
+          kat,
+          puanlar: { [ben.uid]: benPuan, [a.uid]: rakipPuan },
+          durum: 'oynaniyor',
+          sonuc: null,
+          neden: null,
+          puanUygulandi: [],
+          zaman: sunucuZamani()
+        };
+        tx.update(bref, { eslesti: gref.id });
+        tx.set(gref, veri);
+      });
+    } catch (err) {
+      if (err.message === 'dolu') return false;
+      throw err;
+    }
+    eslesmeIptal(false);
+    baslat(gref.id, veri);
+    return true;
+  }
+
+  // ---------- PUAN (ELO) ----------
+  async function puanUygula(oid) {
+    if (!ben || puanIsleniyor.has(oid)) return;
+    puanIsleniyor.add(oid);
+    const gref = db.collection('oyunlar').doc(oid);
+    const uref = db.collection('kullanicilar').doc(ben.uid);
+    try {
+      const r = await db.runTransaction(async tx => {
+        const g = await tx.get(gref);
+        const u = await tx.get(uref);
+        const d = g.data(), v = u.data();
+        if (!d || d.durum !== 'bitti' || !d.puanli || !['w', 'b', 'd'].includes(d.sonuc)) return null;
+        if ((d.puanUygulandi || []).includes(ben.uid)) return null;
+        const kat = d.kat;
+        const benBeyaz = d.beyaz === ben.uid;
+        const rakip = benBeyaz ? d.siyah : d.beyaz;
+        const Rs = v.puan[kat];
+        const Ro = d.puanlar[rakip];
+        const S = d.sonuc === 'd' ? 0.5 : ((d.sonuc === 'w') === benBeyaz ? 1 : 0);
+        const sayi = (v.sayi && v.sayi[kat]) || 0;
+        const K = sayi < 30 ? 40 : 20;
+        const E = 1 / (1 + Math.pow(10, (Ro - Rs) / 400));
+        const yeni = Math.max(100, Math.round(Rs + K * (S - E)));
+        tx.update(uref, { ['puan.' + kat]: yeni, ['sayi.' + kat]: sayi + 1, sonOyun: oid });
+        tx.update(gref, {
+          puanUygulandi: firebase.firestore.FieldValue.arrayUnion(ben.uid),
+          aktif: firebase.firestore.FieldValue.arrayRemove(ben.uid)
+        });
+        return { kat, eski: Rs, yeni };
+      });
+      if (r) {
+        ben.puan[r.kat] = r.yeni;
+        ben.sayi[r.kat] = (ben.sayi[r.kat] || 0) + 1;
+        toast(T.puanDegisim(KAT_AD[r.kat], r.eski, r.yeni), 6000);
+        lobiCiz();
+      }
+    } catch (err) {
+      console.error(err);
+      setTimeout(() => puanIsleniyor.delete(oid), 30000);   // geçici hata olduysa tekrar denesin
+    }
+  }
+
   // ---------- OYUN ----------
   function baslat(oid, d) {
+    eslesmeIptal(false);
     ayril(false);
     id = oid; bitti = false; sayac = 0; ilk = true; kuyruk = Promise.resolve();
+    puanli = !!d.puanli;
     oyunModu = 'online';
     oyuncuRenk = d.beyaz === ben.uid ? 'w' : 'b';
-    rakipAd = rakipAdiOyun(d);
+    const rakip = d.oyuncular.find(u => u !== ben.uid);
+    rakipAd = (d.adlar || {})[rakip] || '?';
+    if (puanli && d.puanlar) rakipAd += ` (${d.puanlar[rakip]})`;
     saatSecim = d.sure ? { t: d.sure.t, a: d.sure.a } : { t: 0, a: 0 };
     yeniOyunKur();
     ekranGoster(oyunEkraniEl);
@@ -379,7 +628,7 @@ const OnlineSatranc = (() => {
 
     const ref = db.collection('oyunlar').doc(oid);
 
-        oyunSil.push(ref.collection('olaylar').orderBy('n').onSnapshot(snap => {
+    oyunSil.push(ref.collection('olaylar').orderBy('n').onSnapshot(snap => {
       const sessiz = ilk;   // ilk yükleme = oyuna geri dönüş: animasyonsuz hızlı oynat
       ilk = false;
       const yeni = snap.docChanges()
@@ -404,32 +653,48 @@ const OnlineSatranc = (() => {
       if (!d2 || d2.durum !== 'bitti') return;
       const onceki = bitti;
       bitti = true;
-      if (d2.neden === 'teslim' && !onceki) {
+      if (!onceki) {
         kuyruk = kuyruk.then(() => {
           if (oid !== id) return;
-          ozelBilgi = { kaybeden: d2.sonuc === 'w' ? 'b' : 'w', tur: 'teslim' };
-          ozelBitis = d2.sonuc === oyuncuRenk ? T.rakipTeslim(rakipAd) : T.teslimOldun;
-          if (oid !== id) return;
-          ozelBitis = d2.sonuc === oyuncuRenk ? T.rakipTeslim(rakipAd) : T.teslimOldun;
-          ciz();
+          if (d2.neden === 'teslim') {
+            ozelBilgi = { kaybeden: d2.sonuc === 'w' ? 'b' : 'w', tur: 'teslim' };
+            ozelBitis = d2.sonuc === oyuncuRenk ? T.rakipTeslim(rakipAd) : T.teslimOldun;
+            ciz();
+          } else if (d2.neden === 'sure') {
+            const kaybeden = d2.sonuc === 'w' ? 'b' : 'w';
+            ozelBilgi = { kaybeden, tur: 'sure' };
+            ozelBitis = gs().sureDoldu(adi(kaybeden));
+            ciz();
+          } else if (d2.neden === 'iptal') {
+            ozelBilgi = null;
+            ozelBitis = T.iptalMesaj;
+            ciz();
+          }
         });
       }
-      if (d2.neden === 'sure' && !onceki) {
-        kuyruk = kuyruk.then(() => {
-          if (oid !== id) return;
-          const kaybeden = d2.sonuc === 'w' ? 'b' : 'w';
-          ozelBilgi = { kaybeden, tur: 'sure' };
-          ozelBitis = gs().sureDoldu(adi(kaybeden));
-          ciz();
-        });
-      }
+      if (d2.puanli && ['w', 'b', 'd'].includes(d2.sonuc)) puanUygula(oid);
     }, err => console.error(err)));
+
+    bekciKur(oid);
   }
 
   async function olayUygula(oid, ev, sessiz) {
     if (oid !== id) return;
     sayac = Math.max(sayac, ev.n);
     if (ev.by === ben.uid && !sessiz) return;   // kendi hamlem zaten uygulandı
+
+    // Hamle yapan oyuncu bir soruyla uğraşıyor: saat durur
+    if (ev.tur === 'soru') {
+      saatAyarla(ev.saat);
+      saatDurdur();
+      const n = ev.n;
+      setTimeout(() => {
+        // soru süresi + pay geçtiği halde yeni olay gelmediyse (bağlantısı kopmuş olabilir) saati çalıştır
+        if (oid === id && sayac === n && !bitti && !ozelBitis) saatBaslat(ev.renk);
+      }, (SORU_LIMIT + 15) * 1000);
+      return;
+    }
+
     const hamle = oyun.moves({ verbose: true }).find(h =>
       h.from === ev.from && h.to === ev.to && (!ev.promotion || h.promotion === ev.promotion));
     if (!hamle) { console.error('Olay uygulanamadı', ev); return; }
@@ -440,14 +705,47 @@ const OnlineSatranc = (() => {
       mesaj: ev.ok ? T.rakipBildi(rakipAd) : T.rakipBilemedi(rakipAd)
     });
     if (ev.saat) saatAyarla(ev.saat);
+    bekciKur(oid);
   }
 
   function gonder(ev) {
     if (!id) return;
     const n = ++sayac;
     db.collection('oyunlar').doc(id).collection('olaylar').doc(String(n).padStart(4, '0'))
-      .set({ n, by: ben.uid, ts: firebase.firestore.FieldValue.serverTimestamp(), ...ev })
+      .set({ n, by: ben.uid, ts: sunucuZamani(), ...ev })
       .catch(err => { console.error(err); toast(T.baglantiHata, 4000); });
+    bekciKur(id);
+  }
+
+  // Soru açıldı: rakibin ekranında da saat dursun
+  function soruBasladi() {
+    gonder({ tur: 'soru', renk: oyun.turn(), saat: saatAnlik() });
+  }
+
+  // İlk hamle 60 sn içinde yapılmazsa oyun puansız iptal edilir
+  function bekciKur(oid) {
+    clearTimeout(bekci);
+    bekci = setTimeout(() => {
+      if (oid !== id || bitti || ozelBitis || oyun.game_over()) return;
+      if (hamleVar(oyun.turn())) return;   // sırası gelen daha önce hamle yapmış: saat zaten işliyor
+      iptalYaz();
+    }, ILK_HAMLE_SN * 1000);
+  }
+
+  async function iptalYaz() {
+    if (!id || bitti) return;
+    bitti = true;
+    ozelBilgi = null;
+    ozelBitis = T.iptalMesaj;
+    ciz();
+    const ref = db.collection('oyunlar').doc(id);
+    try {
+      await db.runTransaction(async tx => {
+        const s = await tx.get(ref);
+        if (s.data().durum === 'bitti') return;
+        tx.update(ref, sonucYaz('i', 'iptal'));
+      });
+    } catch (err) { console.error(err); }
   }
 
   // Hamle sonrası oyun bittiyse sonucu yazar (sadece hamleyi yapan taraf çağırır)
@@ -459,9 +757,7 @@ const OnlineSatranc = (() => {
     else if (oyun.game_over()) { sonuc = 'd'; neden = 'berabere'; }
     if (!sonuc) return;
     bitti = true;
-    db.collection('oyunlar').doc(id)
-      .update({ durum: 'bitti', sonuc, neden, aktif: [] })
-      .catch(console.error);
+    db.collection('oyunlar').doc(id).update(sonucYaz(sonuc, neden)).catch(console.error);
   }
 
   async function teslim() {
@@ -470,7 +766,7 @@ const OnlineSatranc = (() => {
     if (!id || bitti || ozelBitis || oyun.game_over()) return;
     bitti = true;
     db.collection('oyunlar').doc(id)
-      .update({ durum: 'bitti', sonuc: oyuncuRenk === 'w' ? 'b' : 'w', neden: 'teslim', aktif: [] })
+      .update(sonucYaz(oyuncuRenk === 'w' ? 'b' : 'w', 'teslim'))
       .catch(console.error);
     ozelBitis = T.teslimOldun;
     ozelBilgi = { kaybeden: oyuncuRenk, tur: 'teslim' };
@@ -485,7 +781,7 @@ const OnlineSatranc = (() => {
       await db.runTransaction(async tx => {
         const s = await tx.get(ref);
         if (s.data().durum === 'bitti') return;   // başka bir sonuç zaten yazıldıysa ezme
-        tx.update(ref, { durum: 'bitti', sonuc: kaybeden === 'w' ? 'b' : 'w', neden: 'sure', aktif: [] });
+        tx.update(ref, sonucYaz(kaybeden === 'w' ? 'b' : 'w', 'sure'));
       });
     } catch (err) { console.error(err); }
   }
@@ -493,6 +789,7 @@ const OnlineSatranc = (() => {
   function ayril(modDon = true) {
     oyunSil.forEach(f => f());
     oyunSil = [];
+    clearTimeout(bekci);
     id = null;
     const yo = $('yeniOyun');
     yo.setAttribute('data-i18n', 'yeniOyun');
@@ -506,17 +803,22 @@ const OnlineSatranc = (() => {
     ekranGoster(ekran);
     ekranYenile();
   });
-  $('cvGeri').addEventListener('click', () => ekranGoster(anaMenuEl));
+  $('cvGeri').addEventListener('click', () => { eslesmeIptal(false); ekranGoster(anaMenuEl); });
   $('cvSekmeGiris').addEventListener('click', () => sekme('giris'));
   $('cvSekmeKayit').addEventListener('click', () => sekme('kayit'));
   $('cvGonder').addEventListener('click', girisKayit);
   $('cvSifre').addEventListener('keydown', e => { if (e.key === 'Enter') girisKayit(); });
   $('cvSifirla').addEventListener('click', sifirla);
-  $('cvCikis').addEventListener('click', () => auth.signOut());
+  $('cvCikis').addEventListener('click', () => { eslesmeIptal(false); auth.signOut(); });
   $('cvArkadasEkle').addEventListener('click', arkadasEkle);
   $('cvArkadasAd').addEventListener('keydown', e => { if (e.key === 'Enter') arkadasEkle(); });
+  window.addEventListener('beforeunload', () => { if (sirada) sirada.delete(); });
 
   hazir();   // sayfa açılınca oturumu geri yükle, davetler için dinlemeye başla
 
-  return { gonder, teslim, ayril, bitisKontrol, sureBitti, get rakipAd() { return rakipAd; } };
+  return {
+    gonder, soruBasladi, teslim, ayril, bitisKontrol, sureBitti,
+    get rakipAd() { return rakipAd; },
+    get puanli() { return puanli; }
+  };
 })();

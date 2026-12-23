@@ -1,6 +1,7 @@
 // =====================================================================
 //  SÜRE SİSTEMİ
 // =====================================================================
+const SORU_LIMIT = 30;   // çevrimiçi oyunda soruyu cevaplama süresi (saniye)
 const SURELER = [
   { grup: 'Bullet', liste: [{ t: 60, a: 0 }, { t: 60, a: 1 }, { t: 120, a: 1 }] },
   { grup: 'Blitz',  liste: [{ t: 180, a: 0 }, { t: 180, a: 2 }, { t: 300, a: 0 }] },
@@ -28,7 +29,7 @@ function sureEtiket(s) {
 }
 
 // ---------- SÜRE SEÇİM PENCERESİ ----------
-function sureSec() {
+function sureSec(secenek = {}) {
   return new Promise(coz => {
     let son = null;
     try { son = JSON.parse(localStorage.getItem('osmanliSatranc.sure')); } catch (e) { /* önemli değil */ }
@@ -70,10 +71,12 @@ function sureSec() {
       g.liste.forEach(s => izgara.appendChild(dugmeYap(s)));
       kutu.append(h, izgara);
     });
-    const sonsuz = document.createElement('div');
-    sonsuz.className = 'sure-izgara sure-tek';
-    sonsuz.appendChild(dugmeYap({ t: 0, a: 0 }));
-    kutu.appendChild(sonsuz);
+    if (!secenek.sinirsizYok) {
+      const sonsuz = document.createElement('div');
+      sonsuz.className = 'sure-izgara sure-tek';
+      sonsuz.appendChild(dugmeYap({ t: 0, a: 0 }));
+      kutu.appendChild(sonsuz);
+    }
 
     k.appendChild(kutu);
     k.addEventListener('click', e => { if (e.target === k) bitir(null); });

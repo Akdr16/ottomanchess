@@ -1333,9 +1333,9 @@ function soruSec(tip) {
 // Soruyu gösterir, doğru bilinirse true, bilinemezse false döner
 function soruSor(hamle) {
   return new Promise(coz => {
-    soruBekleyen = coz;
     const soru = soruSec(hamle.captured);
     if (!soru) { coz(true); return; }   // soru yoksa taş serbestçe yenir
+    soruBekleyen = coz;
 
     const zor = ZORLUK[hamle.captured];
     soruBaslikEl.textContent =
@@ -1370,17 +1370,37 @@ function soruSor(hamle) {
       return b;
     });
 
-    butonlar.forEach((b, i) => b.addEventListener('click', () => {
+    let zamanlayici = null;
+    // i = -1: süre doldu (yanlış sayılır)
+    const cevapla = i => {
+      if (soruBekleyen !== coz) return;   // zaten cevaplandı ya da oyun bitti
+      soruBekleyen = null;
+      clearInterval(zamanlayici);
       butonlar.forEach(x => { x.disabled = true; });
       secenekler.forEach((s, j) => { if (s.dogru) butonlar[j].classList.add('dogru'); });
-      if (!secenekler[i].dogru) b.classList.add('yanlis');
-      sesCal(secenekler[i].dogru ? 'dogru' : 'yanlis');
-      soruBekleyen = null;
+      const dogru = i >= 0 && secenekler[i].dogru;
+      if (i >= 0 && !dogru) butonlar[i].classList.add('yanlis');
+      sesCal(dogru ? 'dogru' : 'yanlis');
       setTimeout(() => {
         soruKaplamaEl.classList.add('gizli');
-        coz(secenekler[i].dogru);
+        coz(dogru);
       }, 1300);
-    }));
+    };
+    butonlar.forEach((b, i) => b.addEventListener('click', () => cevapla(i)));
+
+    // Çevrimiçi oyunda soru süresi sınırlı (saat durduğu için bekletme kötüye kullanılmasın)
+    if (oyunModu === 'online') {
+      let kalan = SORU_LIMIT;
+      const notMetni = soruNotEl.textContent;
+      const yaz = () => { soruNotEl.textContent = `⏳ ${kalan} sn — ${notMetni}`; };
+      yaz();
+      zamanlayici = setInterval(() => {
+        if (soruBekleyen !== coz) { clearInterval(zamanlayici); return; }
+        kalan--;
+        if (kalan <= 0) { cevapla(-1); return; }
+        yaz();
+      }, 1000);
+    }
 
     soruKaplamaEl.classList.remove('gizli');
   });
@@ -1493,6 +1513,7 @@ async function hamleYapIc(hamle, bot, uzak) {
   try {
     // Taş yenecekse önce soru (botta ve rakibin hamlesinde soru penceresi yok)
     if (hamle.captured) {
+      saatDurdur();   // soru süresince saat durur, kaldığı yerden devam eder
       let dogru;
       if (uzak) {
         dogru = uzak.ok;
@@ -1505,9 +1526,10 @@ async function hamleYapIc(hamle, bot, uzak) {
         toast(cevir(dogru ? 'botBildi' : 'botBilemedi'));
         await bekle(900);
       } else {
+        if (oyunModu === 'online') OnlineSatranc.soruBasladi();
         dogru = await soruSor(hamle);
       }
-      if (ozelBitis) return;   // soru sırasında süre dolduysa
+      if (ozelBitis) return;   // soru sırasında oyun bittiyse
       if (!dogru) {
         await yanlisCevap(hamle, bot, uzak);
         return;
@@ -2344,10 +2366,13 @@ document.getElementById('anaMenuDugme').addEventListener('click', async () => {
   if (kilit) return;
   const online = oyunModu === 'online';
   const bitmis = !!ozelBitis || oyun.game_over();
-  const onay = bitmis || await onayKutusu(
-    online
-      ? 'Ana menüye dönmek istiyor musun? Oyun devam eder; Çevrimiçi menüsünden geri dönebilirsin.'
-      : cevir('menuOnay'));
+  let soru = cevir('menuOnay');
+  if (online) {
+    soru = OnlineSatranc.puanli
+      ? 'Puanlı oyun! Çıkarsan süren işlemeye devam eder ve süre dolunca yenilirsin. Çıkmak istiyor musun?'
+      : 'Ana menüye dönmek istiyor musun? Oyun devam eder; Çevrimiçi menüsünden geri dönebilirsin.';
+  }
+  const onay = bitmis || await onayKutusu(soru);
   if (!onay) return;
   perdeKapat(true);
   botIptal();
