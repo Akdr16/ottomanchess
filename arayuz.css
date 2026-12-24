@@ -1,0 +1,74 @@
+#oyunEkrani { min-height: 100dvh; background: #262220; }
+#oyunEkrani > h1, #oyunEkrani .panel, .harf, .rakam, .bos, .saat-ad { display: none; }
+#oyunEkrani .oyun { display: block; padding: 0; }
+#oyunEkrani .tahta-sutun { width: min(100vw, calc(100dvh - 250px), 640px); min-width: 280px; margin: 0 auto; gap: 4px; }
+
+/* Büyük, ahşap tahta */
+#oyunEkrani .cerceve { padding: 0; border-radius: 2px; background: none; }
+#oyunEkrani .kap { display: block; --boyut: min(100vw, calc(100dvh - 250px), 640px); }
+#oyunEkrani #tahta { width: 100%; height: auto; aspect-ratio: 1; min-width: 280px; border: 0; }
+#tahta .kare.acik { background: repeating-linear-gradient(93deg, transparent 0 7px, rgba(140,90,35,.09) 7px 9px), #e6cc9c; }
+#tahta .kare.koyu { background: repeating-linear-gradient(87deg, transparent 0 6px, rgba(40,15,0,.16) 6px 9px), #8a5a35; }
+
+/* Taşlar */
+#tahta .tas { position: relative; }
+#tahta .tas::after {
+  content: ""; position: absolute; left: 18%; right: 18%; bottom: 3%; height: 12%;
+  border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.6), transparent);
+}
+#tahta .tas svg {
+  position: relative; z-index: 1; width: 100%; height: 100%; stroke-width: 1;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(2px 4px 3px rgba(0,0,0,.55));
+}
+.koord { position: absolute; font: bold 10px sans-serif; color: #2b1606; pointer-events: none; }
+.koyu .koord { color: #f3e2bd; }
+.koord.sayi { top: 2px; left: 3px; }
+.koord.yazi { bottom: 1px; right: 3px; }
+
+/* Hamle şeritleri ve oyuncu çubukları */
+.serit { display: flex; gap: 12px; height: 26px; align-items: center; overflow-x: auto;
+  white-space: nowrap; padding: 0 8px; background: #1b1817; font: 14px sans-serif; color: #cfc8bd; }
+.serit span:last-child { background: #4a423c; color: #fff; border-radius: 4px; padding: 1px 6px; }
+.oyuncu { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 2px 8px; text-align: left; }
+.oyuncu b { display: block; font-size: .95rem; }
+.oyuncu small { display: block; min-height: 18px; font-size: 1rem; letter-spacing: -2px; color: #cfc8bd; }
+#oyunEkrani .saat-kutu { padding: 3px 12px; min-width: 100px; justify-content: flex-end; border-radius: 4px; }
+#oyunEkrani #durum { font-size: .9rem; min-height: 22px; padding: 0 6px; }
+
+/* Alt çubuk ve Seçenekler */
+.alt-cubuk { display: flex; gap: 8px; padding: 6px 8px; }
+.alt-cubuk button, .secenek-kutu button { padding: 12px; font-size: 1rem; }
+.secenek-perde { position: fixed; inset: 0; z-index: 900; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.6); }
+.secenek-kutu { display: flex; flex-direction: column; gap: 8px; width: min(100%, 480px);
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); background: #2f2a27; border-radius: 14px 14px 0 0; }
+.secenek-kutu .ok-arac { margin: 0; }
+.secenek-kutu button { flex: none; }
+.secenek-kutu .ok-renk { padding: 0; }
+
+/* Yatay telefon */
+@media (max-height: 520px) and (orientation: landscape) {
+  .serit { display: none; }
+  #oyunEkrani .tahta-sutun, #oyunEkrani .kap { --boyut: calc(100dvh - 130px); width: max(280px, calc(100dvh - 130px)); }
+}
+
+/* Ekrana uyum */
+#oyunEkrani { height: 100dvh; min-height: 0; overflow: auto; }
+#oyunEkrani .tahta-sutun { width: var(--k, 100vw); min-width: 0; max-width: 100%; margin: 0 auto; }
+#oyunEkrani .cerceve { width: var(--k, 100vw); max-width: 100%; }
+#oyunEkrani #tahta { min-width: 0; width: 100%; }
+#oyunEkrani .serit { display: flex; flex: none; }
+#oyunEkrani #durum { height: 40px; overflow: hidden; }
+
+/* Yatay ekran ve bilgisayar */
+#oyunEkrani.yatay .tahta-sutun {
+  display: grid; width: max-content; column-gap: 12px; align-content: center; min-height: 100%;
+  grid-template-columns: var(--k) 270px;
+  grid-template-rows: auto var(--k) auto;
+  grid-template-areas: "cu su" "tahta orta" "ca sa";
+}
+.yatay .cerceve { grid-area: tahta; }
+.yatay .oyuncu:has(#saatUst) { grid-area: cu; }
+.yatay .oyuncu:has(#saatAlt) { grid-area: ca; }
+.yatay .yan { grid-area: orta; display: flex !important; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; }
+#oyunEkrani.yatay .serit { height: auto; flex: 1; min-height: 0; flex-wrap: wrap; align-content: flex-start; white-space: normal; overflow-y: auto; }
+.yan { display: contents; }
