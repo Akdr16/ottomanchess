@@ -665,6 +665,10 @@ const OnlineSatranc = (() => {
             ozelBilgi = { kaybeden, tur: 'sure' };
             ozelBitis = gs().sureDoldu(adi(kaybeden));
             ciz();
+          } else if (d2.neden === 'berabere' && !oyun.game_over()) {
+            ozelBilgi = null;
+            ozelBitis = 'Oyun anlaşmayla berabere bitti';
+            ciz();
           } else if (d2.neden === 'iptal') {
             ozelBilgi = null;
             ozelBitis = T.iptalMesaj;
@@ -683,6 +687,17 @@ const OnlineSatranc = (() => {
     sayac = Math.max(sayac, ev.n);
     if (ev.by === ben.uid && !sessiz) return;   // kendi hamlem zaten uygulandı
 
+    if (ev.tur === 'teklif') {
+      if (!sessiz && !bitti) {
+        onayKutusu(`${rakipAd} beraberlik teklif ediyor. Kabul ediyor musun?`).then(async evet => {
+          if (!evet || oid !== id || bitti) return;
+          try {
+            await db.collection('oyunlar').doc(oid).update(sonucYaz('d', 'berabere'));
+          } catch (err) { console.error(err); }
+        });
+      }
+      return;
+    }
     // Hamle yapan oyuncu bir soruyla uğraşıyor: saat durur
     if (ev.tur === 'soru') {
       saatAyarla(ev.saat);

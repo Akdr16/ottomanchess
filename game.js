@@ -532,7 +532,8 @@ function ciz() {
   const son = [...gecmis].reverse().find(h => !h.pas);
 
   // Sıra kimdeyse tahta o oyuncuya dönük olur
-  const ters = oyunModu !== 'yuzyuze' ? oyuncuRenk === 'b' : oyun.turn() === 'b';
+  const ters = oyunModu !== 'yuzyuze' ? oyuncuRenk === 'b'
+    : (oyun.turn() === 'b' && localStorage.getItem('osmanliSatranc.don') !== 'kapali');
   etiketleriYaz(ters);
   tahtaTers = ters;
 
