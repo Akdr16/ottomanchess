@@ -119,3 +119,17 @@
 .arama-sure { font: bold 1.6rem monospace; }
 .arama-perde button { flex: none; min-width: 180px; padding: 14px; font-size: 1.1rem; }
 @keyframes don { to { transform: rotate(360deg); } }
+
+/* Telefonda hız: ağır gölge ve bulanıklık yok */
+#tahta .tas svg { filter: none !important; }
+.kaplama { backdrop-filter: none; }
+
+/* Planlanan hamle */
+#tahta .kare.plan { box-shadow: inset 0 0 0 100px rgba(215, 50, 50, .55); }
+.seri { margin: 8px 0; font-weight: bold; color: #ffd76a; }
+
+#tahta .kare.plan-hedef { position: relative; }
+#tahta .kare.plan-hedef::after {
+  content: ""; position: absolute; inset: 36%; border-radius: 50%;
+  background: rgba(190, 40, 40, .75); pointer-events: none; z-index: 2;
+}

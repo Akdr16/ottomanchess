@@ -81,7 +81,7 @@ sesCal = function (tip) {
 
 // ===== Daha kaliteli efektler =====
 toz = function (x, y, adet, renk) {
-  for (let i = 0; i < adet * 2; i++) {
+  for (let i = 0; i < adet; i++) {
     const aci = Math.random() * Math.PI * 2, yol = 20 + Math.random() * 50;
     const boy = 5 + Math.random() * 13;
     const e = efekt(x, y, boy, boy, `border-radius:50%;background:${renk};`);

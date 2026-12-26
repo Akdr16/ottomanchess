@@ -1,9 +1,9 @@
-const SURUM = 'osmanli-satranci-v13';
+const SURUM = 'osmanli-satranci-v15';
 
 const DOSYALAR = [
   './', './index.html', './style.css', './game.js', './online.js', './sorular.js',
   './manifest.json', './icon-192.png', './icon-512.png', './gorsel.js', './saat.js', './arayuz.js', './arayuz.css',
-  './efekt.js', './altbar.js', './lobi.js'
+  './efekt.js', './altbar.js', './lobi.js', './ekstra.js'
 ];
 
 const DIS_KAYNAKLAR = [
